@@ -6,7 +6,7 @@ A security-oriented monorepo foundation for a university attendance portal. It i
 
 - Provisioned-account-only login (no public signup), Argon2id password verification, 12-hour revocable HttpOnly session cookie, login throttling, role checks, request IDs, safe API errors, and audit events.
 - Student profile/class/attendance views; teacher-owned class/student/attendance reads; administrator read-only user, attendance, and audit views.
-- Meeting creation checks teacher class ownership and fails clearly with `PROVIDER_NOT_CONFIGURED`; it never records a fake success.
+- Teachers can schedule an event for an assigned class and attach an existing HTTPS Google Meet link. Enrolled students see it on their dashboard and meetings page; opening it goes through the app authorization flow. The app does not create the Google room.
 - Enrolled student authorization for meeting listing and join; persisted participation and ten-minute checkpoint schedule; server checked, idempotent confirmations and missed/expired handling.
 - Normalized Prisma domain schema for academic records, sessions, meetings, evidence, attendance summaries, invitations, audit, and auth sessions.
 - Responsive role-aware portal, real API wiring, empty/error/loading states, and evidence caveat.
@@ -72,7 +72,7 @@ Docker Desktop with WSL2 works on Windows; the same Compose commands work on mac
 | USER / ACADEMIC | Partial | Read APIs and schema. Secure provisioning/import and full admin academic views remain. |
 | SESSION | Partial | Schema only; scheduling/lifecycle APIs and overlap checks remain. |
 | FACE / PHYSICAL | Not implemented | AI service boundary is authenticated and intentionally disabled; no face model/capture/template storage. |
-| MEET / INVITE | Not implemented | Ownership validation and honest configuration failure; official Google adapter, SMTP, jobs, and retries remain. |
+| MEET / INVITE | Partial | Teachers can schedule class events and attach existing Google Meet links; app-side authorization works. Official room creation, SMTP delivery, and invitation jobs remain. |
 | ONLINE / CHECKPOINT | Partial | Enrolled join authorization, participation/checkpoints, confirmation and expiration-on-read. Leave exists; worker, lifecycle/provider signals, and robust race-safe transaction handling need completion. |
 | ATTENDANCE / REPORT | Partial | Read reports and normalized evidence/summary models; deterministic calculation, export, filters, pagination, and review workflow remain. |
 | AUDIT | Partial | Login, join, leave, and checkpoint actions logged; complete coverage/retention controls remain. |
@@ -82,4 +82,4 @@ Docker Desktop with WSL2 works on Windows; the same Compose commands work on mac
 
 ## Integration setup
 
-Google Meet needs an official Google API adapter, OAuth/Workspace configuration, supported scopes and a tested account/plan. Credentials alone do not create meetings. Verify provider identity and attendance capabilities, configure app-side enrollment authorization, and document provider-side limits. Email requires a configured provider and durable invitation worker. Keep both disabled until those adapters are in place.
+Teachers can add an existing HTTPS `meet.google.com` link to a class event without Google API credentials. Automated room creation still needs an official Google API adapter, OAuth/Workspace configuration, supported scopes and a tested account/plan. Verify provider identity and attendance capabilities and document provider-side limits. Email invitations need a configured provider and durable worker; they are not sent by the current app.
