@@ -1,0 +1,17 @@
+import dotenv from 'dotenv';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+const rootEnv = resolve(process.cwd(), '../.env');
+dotenv.config({ path: existsSync(rootEnv) ? rootEnv : resolve(process.cwd(), '.env') });
+import { PrismaClient, Role } from '@prisma/client';
+import argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
+const prisma = new PrismaClient();
+const email = process.env.DEMO_ADMIN_EMAIL;
+const password = process.env.DEMO_ADMIN_PASSWORD;
+if (process.env.NODE_ENV === 'production') throw new Error('Demo seeding is blocked in production.');
+if (!email || !password || password.length < 12) throw new Error('Set DEMO_ADMIN_EMAIL and a DEMO_ADMIN_PASSWORD of at least 12 characters to provision an admin.');
+const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+await prisma.user.upsert({ where: { universityEmail: email.toLowerCase() }, update: {}, create: { universityEmail: email.toLowerCase(), displayName: 'Provisioned Administrator', passwordHash, role: Role.ADMIN } });
+console.log(`Provisioned admin account ${email.toLowerCase()}.`);
+await prisma.$disconnect();

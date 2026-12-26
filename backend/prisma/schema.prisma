@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  SUSPENDED
+}
+enum EnrollmentStatus {
+  ACTIVE
+  WITHDRAWN
+  COMPLETED
+}
+enum SessionType {
+  PHYSICAL
+  ONLINE
+}
+enum SessionStatus {
+  SCHEDULED
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+enum Provider {
+  GOOGLE_MEET
+  JITSI
+  OTHER
+}
+enum ProviderStatus {
+  PENDING
+  CREATED
+  FAILED
+  CANCELLED
+  ENDED
+}
+enum ParticipationStatus {
+  ACTIVE
+  ENDED
+  DISCONNECTED
+  REJECTED
+}
+enum CheckpointStatus {
+  PENDING
+  CONFIRMED
+  MISSED
+  EXCUSED
+  CANCELLED
+}
+enum AttendanceStatus {
+  PRESENT
+  PARTIAL
+  ABSENT
+  PENDING_REVIEW
+  EXCUSED
+  CANCELLED
+}
+enum ObservationSource {
+  AI_PHYSICAL
+  ONLINE_JOIN
+  ONLINE_LEAVE
+  ONLINE_CHECKPOINT
+  MANUAL_REVIEW
+}
+enum InvitationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+enum FaceTemplateStatus {
+  ACTIVE
+  WITHDRAWN
+  EXPIRED
+}
+enum ConsentStatus {
+  GRANTED
+  WITHDRAWN
+}
+enum PrivacyRequestStatus {
+  OPEN
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  universityEmail String @unique
+  passwordHash String?
+  role Role
+  status UserStatus @default(ACTIVE)
+  displayName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  lastLoginAt DateTime?
+  student Student?
+  teacher Teacher?
+  sessions AuthSession[]
+  auditLogs AuditLog[]
+}
+model AuthSession {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+}
+model Student {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+  studentNumber String @unique
+  department String?
+  user User @relation(fields:[userId], references:[id])
+  enrollments Enrollment[]
+  participationSessions ParticipationSession[]
+  observations AttendanceObservation[]
+  attendanceRecords AttendanceRecord[]
+  faceTemplates FaceTemplate[]
+  consentRecords ConsentRecord[]
+  privacyRequests PrivacyRequest[]
+  @@index([studentNumber])
+}
+model Teacher {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+  department String?
+  staffNumber String? @unique
+  user User @relation(fields:[userId], references:[id])
+  classes ClassOffering[]
+  @@index([staffNumber])
+}
+model Course {
+  id String @id @default(uuid()) @db.Uuid
+  courseCode String @unique
+  name String
+  description String?
+  department String
+  createdAt DateTime @default(now())
+  classes ClassOffering[]
+}
+model ClassOffering {
+  id String @id @default(uuid()) @db.Uuid
+  courseId String @db.Uuid
+  teacherId String @db.Uuid
+  semester String
+  academicYear String
+  section String
+  status String @default("ACTIVE")
+  course Course @relation(fields:[courseId], references:[id])
+  teacher Teacher @relation(fields:[teacherId], references:[id])
+  enrollments Enrollment[]
+  sessions ClassSession[]
+  @@unique([courseId, semester, academicYear, section])
+  @@index([teacherId])
+}
+model Enrollment {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String @db.Uuid
+  classId String @db.Uuid
+  status EnrollmentStatus @default(ACTIVE)
+  enrolledAt DateTime @default(now())
+  student Student @relation(fields:[studentId], references:[id])
+  class ClassOffering @relation(fields:[classId], references:[id])
+  @@unique([studentId, classId])
+  @@index([classId, status])
+}
+model ClassSession {
+  id String @id @default(uuid()) @db.Uuid
+  classId String @db.Uuid
+  sessionType SessionType
+  title String
+  scheduledStartAt DateTime
+  scheduledEndAt DateTime
+  actualStartAt DateTime?
+  actualEndAt DateTime?
+  status SessionStatus @default(SCHEDULED)
+  attendancePolicyVersion String @default("mvp-v1")
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  class ClassOffering @relation(fields:[classId], references:[id])
+  meeting Meeting?
+  observations AttendanceObservation[]
+  attendanceRecords AttendanceRecord[]
+  @@index([classId, scheduledStartAt])
+}
+model Meeting {
+  id String @id @default(uuid()) @db.Uuid
+  classSessionId String @unique @db.Uuid
+  provider Provider
+  providerMeetingId String?
+  meetingUrl String?
+  title String
+  createdByTeacherId String @db.Uuid
+  providerStatus ProviderStatus @default(PENDING)
+  scheduledStartAt DateTime
+  scheduledEndAt DateTime
+  actualStartAt DateTime?
+  actualEndAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  classSession ClassSession @relation(fields:[classSessionId], references:[id])
+  participants ParticipationSession[]
+  invitations Invitation[]
+}
+model ParticipationSession {
+  id String @id @default(uuid()) @db.Uuid
+  meetingId String @db.Uuid
+  studentId String @db.Uuid
+  appJoinAt DateTime @default(now())
+  providerJoinAt DateTime?
+  appLeaveAt DateTime?
+  providerLeaveAt DateTime?
+  status ParticipationStatus @default(ACTIVE)
+  meeting Meeting @relation(fields:[meetingId], references:[id])
+  student Student @relation(fields:[studentId], references:[id])
+  checkpoints AttendanceCheckpoint[]
+  @@index([meetingId, studentId, status])
+}
+model AttendanceCheckpoint {
+  id String @id @default(uuid()) @db.Uuid
+  participationSessionId String @db.Uuid
+  intervalNumber Int
+  opensAt DateTime
+  deadlineAt DateTime
+  confirmedAt DateTime?
+  status CheckpointStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  participationSession ParticipationSession @relation(fields:[participationSessionId], references:[id])
+  @@unique([participationSessionId, intervalNumber])
+  @@index([status, deadlineAt])
+}
+model AttendanceObservation {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String? @db.Uuid
+  classSessionId String @db.Uuid
+  source ObservationSource
+  eventType String
+  observedAt DateTime
+  receivedAt DateTime @default(now())
+  confidence Float?
+  modelName String?
+  modelVersion String?
+  idempotencyKey String? @unique
+  uncertaintyStatus String?
+  metadata Json?
+  student Student? @relation(fields:[studentId], references:[id])
+  classSession ClassSession @relation(fields:[classSessionId], references:[id])
+}
+model AttendanceRecord {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String @db.Uuid
+  classSessionId String @db.Uuid
+  finalStatus AttendanceStatus
+  attendancePercentage Float?
+  expectedUnits Int @default(0)
+  completedUnits Int @default(0)
+  missedUnits Int @default(0)
+  calculationPolicyVersion String
+  calculatedAt DateTime @default(now())
+  student Student @relation(fields:[studentId], references:[id])
+  classSession ClassSession @relation(fields:[classSessionId], references:[id])
+  @@unique([studentId, classSessionId])
+  @@index([studentId, calculatedAt])
+}
+model Invitation {
+  id String @id @default(uuid()) @db.Uuid
+  meetingId String @db.Uuid
+  studentId String @db.Uuid
+  recipientEmail String
+  status InvitationStatus @default(QUEUED)
+  providerMessageId String?
+  attempts Int @default(0)
+  lastError String?
+  sentAt DateTime?
+  meeting Meeting @relation(fields:[meetingId], references:[id])
+  @@unique([meetingId, studentId])
+}
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  actorUserId String? @db.Uuid
+  actorService String?
+  action String
+  resourceType String
+  resourceId String?
+  outcome String
+  timestamp DateTime @default(now())
+  requestId String?
+  metadata Json?
+  actorUser User? @relation(fields:[actorUserId], references:[id])
+  @@index([timestamp])
+}
+
+model FaceTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String @db.Uuid
+  encryptedTemplate Bytes
+  modelName String
+  modelVersion String
+  status FaceTemplateStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  expiresAt DateTime?
+  withdrawnAt DateTime?
+  student Student @relation(fields:[studentId], references:[id])
+  @@index([studentId, status])
+  @@index([expiresAt])
+}
+model ConsentRecord {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String @db.Uuid
+  purpose String
+  policyVersion String
+  status ConsentStatus
+  grantedAt DateTime?
+  withdrawnAt DateTime?
+  createdAt DateTime @default(now())
+  student Student @relation(fields:[studentId], references:[id])
+  @@index([studentId, purpose, status])
+}
+model PrivacyRequest {
+  id String @id @default(uuid()) @db.Uuid
+  studentId String @db.Uuid
+  requestType String
+  status PrivacyRequestStatus @default(OPEN)
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  safeNotes String?
+  student Student @relation(fields:[studentId], references:[id])
+  @@index([studentId, status, createdAt])
+}
